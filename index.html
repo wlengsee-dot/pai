@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>เกมไพ่ไทย ป๊อกเด้ง & ไพ่แคง</title>
+<meta name="claude:search" content="เกมไพ่ออนไลน์สำหรับเล่นกับเพื่อนแบบหลายคน มีสองเกมคือป๊อกเด้งและไพ่แคง สร้างห้องแล้วแชร์โค้ดห้องสี่ตัวให้เพื่อนเข้าร่วม หน้าจอโทนเขียวแบบโต๊ะไพ่ ใช้งานบนมือถือได้ คล้ายเกมไพ่ไทยในแอปไพ่ทั่วไป">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f3f1ea;--fg:#1d2a22;--mut:#5c6b62;--card:#fff;--line:#d6d2c4;--acc:#1f7a4d;--accfg:#fff;--red:#c62828;--felt:#e3efe6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a14;--fg:#e8efe9;--mut:#9fb0a5;--card:#1a2a21;--line:#2c4136;--acc:#3fb37a;--accfg:#06150d;--red:#ef6b6b;--felt:#16271e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a14;--fg:#e8efe9;--mut:#9fb0a5;--card:#1a2a21;--line:#2c4136;--acc:#3fb37a;--accfg:#06150d;--red:#ef6b6b;--felt:#16271e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Noto Sans Thai","Sarabun",sans-serif;line-height:1.45}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px}
+h2{font-size:15px;margin:18px 0 8px;color:var(--mut);font-weight:600}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 10px;text-align:center;cursor:pointer;font:inherit;color:inherit}
+.g.on{border-color:var(--acc);background:var(--felt)}
+.g b{display:block;font-size:17px}.g span{font-size:12px;color:var(--mut)}
+input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button.p,button.s{font:inherit;padding:12px 16px;border-radius:10px;border:0;cursor:pointer;width:100%;margin-top:8px}
+button.p{background:var(--acc);color:var(--accfg);font-weight:600}
+button.s{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.msg{color:var(--red);font-size:14px;min-height:20px;margin-top:6px}
+.code{font-size:34px;letter-spacing:6px;font-weight:700;text-align:center;background:var(--felt);border-radius:14px;padding:10px;margin:6px 0}
+.sub{text-align:center;color:var(--mut);font-size:13px}
+.pl{background:var(--felt);border-radius:14px;padding:10px 12px;margin:8px 0}
+.pl.me{outline:2px solid var(--acc)}
+.nm{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.nm small{color:var(--mut);font-weight:400}
+.cs{display:flex;gap:6px;min-height:62px;align-items:center}
+.c{width:44px;height:62px;border-radius:7px;background:#fff;color:#111;border:1px solid #bbb;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1.1}
+.c.r{color:#c62828}
+.c.b{background:repeating-linear-gradient(45deg,#2b5fa8,#2b5fa8 5px,#1f4a86 5px,#1f4a86 10px);border-color:#fff}
+.res{margin-top:6px;font-size:14px}
+.win{color:var(--acc);font-weight:700}.lose{color:var(--red)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top button{width:auto;margin:0;padding:6px 12px}
+</style>
+</head>
+<body>
+<main id="app"><p class="sub">กำลังโหลด…</p></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=()=>Math.random().toString(36).slice(2,10);
+let uid;try{uid=localStorage.getItem('uid')||rnd();localStorage.setItem('uid',uid)}catch(e){uid=rnd()}
+let savedName='';try{savedName=localStorage.getItem('nm')||''}catch(e){}
+let db=null,code=null,room=null,P={},game='pok',err='',unsubs=[],busy=false,loadFail=false;
+
+// ---------- cards ----------
+const R=c=>c%13,S=c=>Math.floor(c/13);
+const V=c=>R(c)>=9?0:R(c)+1;
+const RL=['A','2','3','4','5','6','7','8','9','10','J','Q','K'],SL=['♠','♥','♦','♣'];
+const card=(c,down)=>down?'<div class="c b"></div>':`<div class="c ${S(c)==1||S(c)==2?'r':''}"><span>${RL[R(c)]}</span><span>${SL[S(c)]}</span></div>`;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pts=h=>h.reduce((a,c)=>a+V(c),0)%10;
+
+function pokEval(h){
+  const p=pts(h),n=h.length;let m=1,tag='',pok=false;
+  if(n==2){pok=p>=8;if(S(h[0])==S(h[1])||R(h[0])==R(h[1])){m=2;tag='สองเด้ง'}}
+  else{
+    const rs=h.map(R).sort((a,b)=>a-b);
+    const trips=rs[0]==rs[2],st=rs[1]==rs[0]+1&&rs[2]==rs[1]+1,fl=h.every(c=>S(c)==S(h[0])),fc=rs.every(x=>x>=10);
+    if(trips){m=5;tag='ตอง'}else if(st||fl||fc){m=3;tag=st?'เรียง':fl?'สามเด้ง':'สามเหลือง'}
+  }
+  return{p,pok,m,tag};
+}
+function pokCmp(a,d){
+  const r=a.pok!=d.pok?(a.pok?1:-1):Math.sign(a.p-d.p);
+  return{r,m:r>0?a.m:r<0?d.m:1};
+}
+function kEval(h){
+  const rs=h.map(R).sort((a,b)=>a-b),p=pts(h);
+  const trips=rs[0]==rs[2],st=(rs[1]==rs[0]+1&&rs[2]==rs[1]+1)||rs.join()=='0,11,12';
+  const fl=h.every(c=>S(c)==S(h[0])),fc=rs.every(x=>x>=10);
+  let k=0,t='แต้ม '+p;
+  if(trips){k=5;t='ตอง'}else if(st&&fl){k=4;t='สเตรทฟลัช'}else if(st){k=3;t='เรียง'}else if(fl){k=2;t='ฟลัช'}else if(fc){k=1;t='เซียน'}
+  const hi=Math.max(...h.map(c=>(R(c)+12)%13));
+  return{k,t,score:k*10000+(k?0:p*100)+hi};
+}
+
+// ---------- db ----------
+const path=()=>'rooms/'+code;
+const meDoc=()=>db.doc(path()+'/p/'+uid);
+const save=r=>db.doc(path()).set(r);
+function unsubAll(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
+
+async function create(){
+  const name=$('#nm').value.trim();if(!name)return setErr('ใส่ชื่อก่อนนะ');
+  const c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+  try{
+    await db.doc('rooms/'+c).set({host:uid,game,phase:'lobby',round:0,order:[],hands:{},done:{},deck:[],ts:Date.now()});
+    await join(c,name);
+  }catch(e){setErr('สร้างห้องไม่สำเร็จ ลองใหม่อีกครั้ง')}
+}
+async function join(c,name){
+  name=name||$('#nm').value.trim();c=(c||$('#cd').value).trim().toUpperCase();
+  if(!name)return setErr('ใส่ชื่อก่อนนะ');if(c.length!=4)return setErr('โค้ดห้องมี 4 ตัวอักษร');
+  try{
+    const s=await db.doc('rooms/'+c).get();
+    if(!s.exists)return setErr('ไม่พบห้องนี้');
+    const d=s.data();
+    code=c;try{localStorage.setItem('nm',name)}catch(e){}
+    const mine=(await meDoc().get());
+    if(d.phase!='lobby'&&!mine.exists){code=null;return setErr('ห้องนี้เริ่มเกมไปแล้ว รอรอบหน้านะ')}
+    if(!mine.exists)await meDoc().set({id:uid,name,t:Date.now(),round:-1,a:''});
+    game=d.game;err='';
+    unsubs.push(db.doc(path()).onSnapshot(s=>{room=s.exists?s.data():null;changed()}));
+    unsubs.push(db.collection(path()+'/p').onSnapshot(s=>{P={};s.docs.forEach(x=>{const v=x.data();P[v.id]=v});changed()}));
+  }catch(e){code=null;setErr('เข้าห้องไม่สำเร็จ')}
+}
+async function leave(){
+  try{await meDoc().delete()}catch(e){}
+  unsubAll();room=null;P={};code=null;render();
+}
+function setErr(m){err=m;render()}
+function changed(){render();process()}
+
+// ---------- host logic ----------
+const ids=()=>Object.keys(P).sort((a,b)=>P[a].t-P[b].t);
+async function startRound(){
+  const o=ids(),deck=shuffle([...Array(52).keys()]),hands={},done={};
+  const n=room.game=='pok'?2:3;
+  o.forEach(i=>hands[i]=Array.from({length:n},()=>deck.pop()));
+  if(room.game=='pok')o.forEach(i=>{if(i!=room.host&&pokEval(hands[i]).pok)done[i]=1});
+  await save({...room,phase:'play',round:room.round+1,order:o,hands,done,deck});
+}
+function reveal(r){
+  if(r.game=='pok'){const h=r.hands[r.host],e=pokEval(h);if(!e.pok&&e.p<=3)r.hands[r.host]=[...h,r.deck.pop()]}
+  r.phase='result';
+}
+async function revealNow(){const r={...room,hands:{...room.hands},deck:[...room.deck]};reveal(r);await save(r)}
+async function process(){
+  if(!room||room.host!=uid||room.phase!='play'||room.game!='pok'||busy)return;
+  busy=true;let ch=false;
+  try{
+    const r={...room,hands:{...room.hands},done:{...room.done},deck:[...room.deck]};
+    const others=room.order.filter(i=>i!=room.host);
+    for(const id of others){
+      if(r.done[id])continue;const a=P[id];
+      if(a&&a.round==room.round&&a.a){
+        if(a.a=='hit'&&r.hands[id].length==2)r.hands[id]=[...r.hands[id],r.deck.pop()];
+        r.done[id]=1;ch=true;
+      }
+    }
+    if(others.every(i=>r.done[i])){reveal(r);ch=true}
+    if(ch)await save(r);
+  }catch(e){}finally{busy=false}
+  if(ch)setTimeout(process,60);
+}
+const act=a=>meDoc().set({...P[uid],round:room.round,a}).catch(()=>{});
+
+// ---------- render ----------
+function render(){
+  const el=$('#app');
+  if(loadFail){el.innerHTML='<h1>🃏 เกมไพ่ไทย</h1><p>เกมนี้ต้องเปิดจากลิงก์ที่ล็อกอินแล้วเท่านั้น ลองเปิดใหม่ในแอป Claude</p>';return}
+  if(!db){el.innerHTML='<p class="sub">กำลังโหลด…</p>';return}
+  if(!code||!room){
+    el.innerHTML=`<h1>🃏 เกมไพ่ไทย</h1>
+    <h2>เลือกเกม</h2>
+    <div class="games">
+      <button class="g ${game=='pok'?'on':''}" data-g="pok"><b>ป๊อกเด้ง</b><span>2-3 ใบ เจ้ามือ vs ผู้เล่น</span></button>
+      <button class="g ${game=='kaeng'?'on':''}" data-g="kaeng"><b>ไพ่แคง</b><span>3 ใบ ใครหมัดหนักกว่า</span></button>
+    </div>
+    <h2>ชื่อของคุณ</h2><input id="nm" maxlength="14" placeholder="เช่น แมว" value="${esc(savedName)}">
+    <button class="p" data-a="create">สร้างห้องใหม่</button>
+    <h2>หรือเข้าห้องเพื่อน</h2>
+    <div class="row"><input id="cd" maxlength="4" placeholder="โค้ดห้อง 4 ตัว" style="text-transform:uppercase;letter-spacing:3px"><button class="s" data-a="join" style="margin:0">เข้าห้อง</button></div>
+    <div class="msg">${esc(err)}</div>`;
+    return;
+  }
+  const isHost=room.host==uid,pok=room.game=='pok',ph=room.phase;
+  const list=ph=='lobby'?ids():room.order.filter(i=>P[i]);
+  let h=`<div class="top"><h1>${pok?'ป๊อกเด้ง':'ไพ่แคง'}</h1><button class="s" data-a="leave">ออก</button></div>
+  <div class="code">${esc(code)}</div><div class="sub">ส่งโค้ดนี้ให้เพื่อนเพื่อเข้าห้อง · ผู้เล่น ${ids().length} คน</div>`;
+  let win=new Set(),kres={};
+  if(ph=='result'&&!pok){let best=-1;list.forEach(i=>{kres[i]=kEval(room.hands[i]);best=Math.max(best,kres[i].score)});list.forEach(i=>{if(kres[i].score==best)win.add(i)})}
+  const dealer=pok?room.host:null;
+  list.forEach(i=>{
+    const p=P[i],hand=room.hands[i]||[],show=ph=='result'||i==uid;
+    let tag='';
+    if(ph=='lobby')tag=i==room.host?'เจ้าของห้อง':'';
+    else if(pok&&i==dealer)tag='เจ้ามือ';
+    else if(ph=='play'&&pok&&room.done[i])tag='✓ พร้อม';
+    let res='';
+    if(ph=='result'){
+      if(pok){
+        const e=pokEval(hand);
+        if(i==dealer)res=`${e.pok?'ป๊อก ':''}${e.p} แต้ม ${e.tag}`;
+        else{const d=pokEval(room.hands[dealer]),c=pokCmp(e,d);
+          res=`${e.pok?'ป๊อก ':''}${e.p} แต้ม ${e.tag} · `+(c.r>0?`<span class="win">ชนะ ×${c.m}</span>`:c.r<0?`<span class="lose">แพ้ ×${c.m}</span>`:'เสมอ')}
+      }else res=`${kres[i].t} ${win.has(i)?'<span class="win">🏆 ชนะ</span>':''}`;
+    }
+    h+=`<div class="pl ${i==uid?'me':''}"><div class="nm"><span>${esc(p.name)}${i==uid?' (คุณ)':''}</span><small>${tag}</small></div>
+    <div class="cs">${hand.map(c=>card(c,!show)).join('')}</div>${res?`<div class="res">${res}</div>`:''}</div>`;
+  });
+  if(ph=='lobby'){
+    h+=isHost?`<button class="p" data-a="start" ${ids().length<2?'disabled':''}>เริ่มเกม</button>${ids().length<2?'<div class="sub">รอเพื่อนอย่างน้อย 1 คน</div>':''}`:'<div class="sub">รอเจ้าของห้องเริ่มเกม…</div>';
+  }else if(ph=='play'){
+    if(isHost)h+=`<button class="p" data-a="reveal">เปิดไพ่</button>`;
+    else if(pok){
+      const mine=room.hands[uid]||[],d=room.done[uid]||(P[uid]&&P[uid].round==room.round&&P[uid].a);
+      h+=d?'<div class="sub">รอผู้เล่นคนอื่น…</div>':`<div class="row"><button class="p" data-a="hit">จั่วเพิ่ม</button><button class="s" data-a="stay" style="margin-top:8px">อยู่</button></div>`;
+    }else h+='<div class="sub">รอเจ้าของห้องเปิดไพ่…</div>';
+  }else{
+    h+=isHost?'<button class="p" data-a="start">เล่นรอบใหม่</button>':'<div class="sub">รอเจ้าของห้องเริ่มรอบใหม่…</div>';
+  }
+  const keep=document.activeElement&&document.activeElement.id;
+  el.innerHTML=h;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.g){game=b.dataset.g;savedName=($('#nm')||{}).value||savedName;render();return}
+  const a=b.dataset.a;
+  if(a=='create')create();else if(a=='join')join();else if(a=='leave')leave();
+  else if(a=='start')startRound();else if(a=='reveal')revealNow();
+  else if(a=='hit'||a=='stay')act(a);
+});
+render();
+(async()=>{
+  try{db=await claude.use('db')}catch(e){db=null}
+  if(!db)loadFail=true;
+  render();
+})();
+</script>
+</body>
+</html>
